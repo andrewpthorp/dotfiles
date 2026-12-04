@@ -180,7 +180,15 @@ call plug#end()
 filetype plugin on
 filetype indent on
 
-set termguicolors
+" Rex (sets $REX_BLOCK): inherit the terminal's 16-color palette
+" elsewhere (iTerm2): onedark in truecolor
+let g:use_terminal_colors = exists('$REX_BLOCK') ? 1 : 0
+if g:use_terminal_colors
+  set notermguicolors
+  colorscheme vim
+else
+  set termguicolors
+endif
 nmap <leader><leader>d :colorscheme base16-onedark<CR>
 nmap <leader><leader>l :colorscheme base16-one-light<CR>
 nnoremap gp :silent %!prettier --stdin-filepath %<CR>
@@ -384,6 +392,9 @@ lua << EOF
       end,
     },
     eslint = {
+      -- type-aware rules load whole tsconfig projects; the default ~4GB heap
+      -- OOMs (signal 6) in big monorepos like meter/frontends
+      cmd_env = { NODE_OPTIONS = '--max-old-space-size=8192' },
       on_attach = function(client, bufnr)
       -- optional: fix on save
       --vim.api.nvim_create_autocmd('BufWritePre', {
@@ -628,7 +639,9 @@ lua << EOF
         background = true,    -- use background color for virtual text
     },
   }
-  oneday.load()
+  if vim.g.use_terminal_colors == 0 then
+    oneday.load()
+  end
 
   -- Disable EditorConfig
   vim.g.editorconfig = false

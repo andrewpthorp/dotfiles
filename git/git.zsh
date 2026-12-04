@@ -33,7 +33,6 @@ alias ga='git add'
 alias gc='git commit'
 alias gco='git checkout'
 alias gb='git branch'
-alias gba='git branch --all'
 alias gbr'git browse'
 alias gd='git diff'
 alias gr='git rebase'
@@ -43,6 +42,12 @@ alias gpl='git pull'
 alias gfp='git fetch --prune'
 alias gpr='git remote prune origin'
 alias gclean='git branch --merged | egrep -v "(^\*|master|dev)" | xargs git branch -d'
+
+# Local branches plus only my remote branches
+gba() {
+  git branch "$@"
+  git branch -r --list 'origin/apt/*' "$@"
+}
 
 function copr {
   local -r pr="$1"
