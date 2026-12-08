@@ -1,40 +1,304 @@
 #!/usr/bin/env bash
 
 # Philly Sports Info
-# Usage: philly-sports [eagles|phillies|sixers]
+# Usage: philly-sports [--logo-only|--text-only|--small-text] [eagles|phillies|sixers]
 # If no team specified, picks random
+#   --logo-only   logo, no slogan
+#   --text-only   slogan, no logo
+#   --small-text  one-line slogan instead of block letters
+# Options combine, e.g. --text-only --small-text prints just a one-line slogan
+
+# ANSI Shadow glyphs, one row per line; rows are padded to equal width below
+declare -A glyphs
+glyphs[G]=' ██████╗
+██╔════╝
+██║  ███╗
+██║   ██║
+╚██████╔╝
+ ╚═════╝'
+glyphs[O]=' ██████╗
+██╔═══██╗
+██║   ██║
+██║   ██║
+╚██████╔╝
+ ╚═════╝'
+glyphs[B]='██████╗
+██╔══██╗
+██████╔╝
+██╔══██╗
+██████╔╝
+╚═════╝'
+glyphs[I]='██╗
+██║
+██║
+██║
+██║
+╚═╝'
+glyphs[R]='██████╗
+██╔══██╗
+██████╔╝
+██╔══██╗
+██║  ██║
+╚═╝  ╚═╝'
+glyphs[D]='██████╗
+██╔══██╗
+██║  ██║
+██║  ██║
+██████╔╝
+╚═════╝'
+glyphs[S]='███████╗
+██╔════╝
+███████╗
+╚════██║
+███████║
+╚══════╝'
+glyphs[P]='██████╗
+██╔══██╗
+██████╔╝
+██╔═══╝
+██║
+╚═╝'
+glyphs[H]='██╗  ██╗
+██║  ██║
+███████║
+██╔══██║
+██║  ██║
+╚═╝  ╚═╝'
+glyphs[L]='██╗
+██║
+██║
+██║
+███████╗
+╚══════╝'
+glyphs[E]='███████╗
+██╔════╝
+█████╗
+██╔══╝
+███████╗
+╚══════╝'
+glyphs[X]='██╗  ██╗
+╚██╗██╔╝
+ ╚███╔╝
+ ██╔██╗
+██╔╝ ██╗
+╚═╝  ╚═╝'
+glyphs[A]=' █████╗
+██╔══██╗
+███████║
+██╔══██║
+██║  ██║
+╚═╝  ╚═╝'
+glyphs[C]=' ██████╗
+██╔════╝
+██║
+██║
+╚██████╗
+ ╚═════╝'
+glyphs[F]='███████╗
+██╔════╝
+█████╗
+██╔══╝
+██║
+╚═╝'
+glyphs[N]='███╗   ██╗
+████╗  ██║
+██╔██╗ ██║
+██║╚██╗██║
+██║ ╚████║
+╚═╝  ╚═══╝'
+glyphs[T]='████████╗
+╚══██╔══╝
+   ██║
+   ██║
+   ██║
+   ╚═╝'
+glyphs[U]='██╗   ██╗
+██║   ██║
+██║   ██║
+██║   ██║
+╚██████╔╝
+ ╚═════╝'
+glyphs[Y]='██╗   ██╗
+╚██╗ ██╔╝
+ ╚████╔╝
+  ╚██╔╝
+   ██║
+   ╚═╝'
+glyphs[' ']='   
+   
+   
+   
+   
+   '
+
+# Renders $1 in block letters into the global array `banner`
+build_banner() {
+  local text=$1 ch line i j w lines
+  banner=("" "" "" "" "" "")
+
+  for ((i = 0; i < ${#text}; i++)); do
+    ch=${text:i:1}
+    mapfile -t lines <<< "${glyphs[$ch]}"
+    w=0
+    for line in "${lines[@]}"; do (( ${#line} > w )) && w=${#line}; done
+    # pad by hand: printf pads by bytes and the box glyphs are multibyte
+    for j in "${!banner[@]}"; do
+      line=${lines[j]}
+      while (( ${#line} < w )); do line+=" "; done
+      banner[j]+=$line
+    done
+  done
+}
+
+LOGO_W=24  # columns
+LOGO_H=8   # rows; each row is two pixel rows drawn with half blocks
+LOGO_PAD=2 # blank columns on each side of the logo
+LOGO_REV=3 # bump when the rendering changes to invalidate cached art
+
+# Loads the team logo as half-block art into the global array `logo`, caching
+# the rendered art. $3 is the alpha (0-255) a shrunken pixel needs to be drawn:
+# lower keeps thin details, higher keeps small holes open. $4 is a list of
+# "x,y" pixels to fill with their right neighbor's color, for hand touch-ups.
+# Leaves `logo` empty if ImageMagick or the download fails.
+load_logo() {
+  local league=$1 team=$2 cutoff=${3:-128} fill=$4
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/philly-sports"
+  (( SHOW_LOGO )) || { logo=(); return; }
+  local art="$cache/${league}-${team}-${LOGO_W}x${LOGO_H}-a${cutoff}-f${fill// /_}-r${LOGO_REV}.ans"
+  logo=()
+
+  if [[ ! -s "$art" ]]; then
+    command -v magick &>/dev/null || return
+    mkdir -p "$cache"
+    local png="$cache/${league}-${team}.png"
+    [[ -s "$png" ]] || curl -sf -o "$png" \
+      "https://a.espncdn.com/i/teamlogos/${league}/500-dark/${team}.png" || return
+    magick "$png" -trim -resize "${LOGO_W}x$((LOGO_H * 2))" -background none \
+      -gravity center -extent "${LOGO_W}x$((LOGO_H * 2))" -depth 8 txt:- 2>/dev/null |
+      awk -v cutoff="$cutoff" -v fill="$fill" '
+        # top pixel of each cell is the foreground of ▀, bottom is the background
+        /^[0-9]/ {
+          split($0, m, /[^0-9.]+/)
+          x = m[1]; y = m[2]
+          if (x + 1 > W) W = x + 1
+          if (y + 1 > H) H = y + 1
+          op[x, y] = (m[6] >= cutoff)
+          col[x, y] = int(m[3]) ";" int(m[4]) ";" int(m[5])
+        }
+        END {
+          n = split(fill, px, " ")
+          for (i = 1; i <= n; i++) {
+            split(px[i], xy, ",")
+            op[xy[1], xy[2]] = 1
+            col[xy[1], xy[2]] = col[xy[1] + 1, xy[2]]
+          }
+          for (y = 0; y < H; y += 2) {
+            line = ""
+            for (x = 0; x < W; x++) {
+              t = op[x, y]; b = op[x, y + 1]
+              if (t && b) line = line "\033[38;2;" col[x, y] ";48;2;" col[x, y + 1] "m▀\033[0m"
+              else if (t) line = line "\033[38;2;" col[x, y] "m▀\033[0m"
+              else if (b) line = line "\033[38;2;" col[x, y + 1] "m▄\033[0m"
+              else        line = line " "
+            }
+            print line
+          }
+        }' > "$art"
+    [[ -s "$art" ]] || { rm -f "$art"; return; }
+  fi
+
+  mapfile -t logo < "$art"
+}
+
+# Prints a random slogan with the team logo (from load_logo) to its left. The
+# slogan is $TEXT: big (block letters), small (one line) or none. Blocks are in color
+# $1, shadow in color $2 (both "r;g;b"). Block-letter slogans wider than the
+# terminal are skipped, then the logo is dropped; if nothing fits, the slogan
+# is printed on a single line.
+print_banner() {
+  local fg=$1 shadow=$2 ch line r
+  shift 2
+  local slogans=("$@")
+  local cols=$(stty size 2>/dev/null </dev/tty | cut -d' ' -f2)
+  [[ -z "$cols" ]] && cols=80
+  local color=0
+  [[ -t 1 && -z "$NO_COLOR" ]] && color=1
+  (( color && SHOW_LOGO )) || logo=()
+
+  local text=$TEXT
+  # no slogan and no logo would print nothing, so fall back to a slogan
+  [[ $text == none && ${#logo[@]} -eq 0 ]] && text=small
+
+  local fits=() s
+  if [[ $text == big ]]; then
+    while :; do
+      local room=$cols
+      (( ${#logo[@]} )) && room=$((cols - LOGO_W - LOGO_PAD * 2))
+      for s in "${slogans[@]}"; do
+        build_banner "$s"
+        (( ${#banner[0]} <= room )) && fits+=("$s")
+      done
+      (( ${#fits[@]} || ! ${#logo[@]} )) && break
+      logo=()
+    done
+    (( ${#fits[@]} )) || text=small
+  fi
+
+  banner=()
+  case $text in
+    small)
+      s=${slogans[RANDOM % ${#slogans[@]}]}
+      if (( color )); then
+        printf -v line '\e[1;38;2;%sm%s\e[0m' "$fg" "$s"
+      else
+        line=$s
+      fi
+      banner=("$line")
+      ;;
+    big)
+      build_banner "${fits[RANDOM % ${#fits[@]}]}"
+      for line in "${banner[@]}"; do
+        line=${line%"${line##*[! ]}"}
+        if (( color )); then
+          line=${line//█/$'\e[38;2;'"$fg"'m█'}
+          for ch in ╗ ║ ═ ╔ ╝ ╚; do
+            line=${line//$ch/$'\e[38;2;'"$shadow"'m'"$ch"}
+          done
+          line+=$'\e[0m'
+        fi
+        banner[r++]=$line
+      done
+      ;;
+  esac
+
+  echo ""
+  if (( ${#logo[@]} == 0 )); then
+    printf '%s\n' "${banner[@]}"
+    return
+  fi
+
+  # the logo is taller than the banner, so center the banner next to it
+  local pad=$(( (LOGO_H - ${#banner[@]}) / 2 ))
+  local i gap
+  printf -v gap "%${LOGO_PAD}s" ""
+  for ((r = 0; r < LOGO_H; r++)); do
+    i=$((r - pad))
+    if (( i >= 0 && i < ${#banner[@]} )); then
+      echo "${gap}${logo[r]}${gap}${banner[i]}"
+    else
+      echo "${gap}${logo[r]}"
+    fi
+  done
+}
 
 get_ascii_header() {
-  local team=$1
-
-  case $team in
-    eagles)
-      cat << 'EOF'
-  _____ ____    ____ ___ ____ _____  ____
- / ____|  _ \  | __ )_ _|  _ \   _ \/ ___|
- | |  _| | | | |  _ \| || |_) | | | \___ \
- | |_| | |_| | | |_) | ||  _ <| |_| |___) |
-  \____|____/  |____/___|_| \_\____/|____/
-EOF
-      ;;
-    phillies)
-      cat << 'EOF'
-  _____ ____    ____  _   _ ___ _     _     ___ _____ ____
- / ____|  _ \  |  _ \| | | |_ _| |   | |   |_ _| ____/ ___|
- | |  _| | | | | |_) | |_| || || |   | |    | ||  _| \___ \
- | |_| | |_| | |  __/|  _  || || |___| |___ | || |___ ___) |
-  \____|____/  |_|   |_| |_|___|_____|_____|___|_____|____/
-EOF
-      ;;
-    sixers)
-      cat << 'EOF'
-  _____ ____    ____ _____  _______ ____  ____
- / ____|  _ \  / ___|_ _\ \/ / ____|  _ \/ ___|
- | |  _| | | | \___ \| | \  /|  _| | |_) \___ \
- | |_| | |_| |  ___) | | /  \| |___|  _ < ___) |
-  \____|____/  |____/___/_/\_\_____|_| \_\____/
-EOF
-      ;;
+  case $1 in
+    eagles)   load_logo "$2" "$3"
+              print_banner "0;155;164" "165;172;175" "GO BIRDS" "FLY EAGLES FLY" ;;
+    phillies) load_logo "$2" "$3" 128 "15,3 15,4"  # even out the hole in the P
+              print_banner "232;24;40" "111;38;61"   "GO PHILLIES" "RING THE BELL" "RED OCTOBER" ;;
+    sixers)   load_logo "$2" "$3" 40  # low cutoff keeps the ring of stars
+              print_banner "0;107;182" "237;23;76"   "GO SIXERS" "PHILA UNITE" "TRUST THE PROCESS" ;;
   esac
 }
 
@@ -45,7 +309,7 @@ get_team_info() {
   local emoji=$4
   local team_name=$5
 
-  get_ascii_header "$team_name"
+  get_ascii_header "$team_name" "$league" "$team"
   echo ""
 
   local url="https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/teams/${team}"
@@ -71,10 +335,18 @@ get_team_info() {
       echo "      ${schedule_url}"
     fi
 
-    local news_url="https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/news?team=${team}"
+    # ESPN ignores ?team= on the news endpoint, so filter league news by team
+    # tag and prefer the article tagged with the fewest teams (skips roundups)
+    local team_id=$(echo "$data" | jq -r '.team.id' 2>/dev/null)
+    local news_url="https://site.api.espn.com/apis/site/v2/sports/${sport}/${league}/news?limit=100"
     local news_data=$(curl -s "$news_url" 2>/dev/null)
-    local headline=$(echo "$news_data" | jq -r '.articles[0].headline' 2>/dev/null)
-    local article_url=$(echo "$news_data" | jq -r '.articles[0].links.web.href' 2>/dev/null)
+    local article=$(echo "$news_data" | jq -c --arg id "$team_id" '
+      [.articles[]
+        | {a: ., ids: [.categories[]? | select(.type == "team") | ((.teamId // .team.id) | tostring)]}
+        | select(.ids | index($id))]
+      | sort_by(.ids | length) | .[0].a' 2>/dev/null)
+    local headline=$(echo "$article" | jq -r '.headline' 2>/dev/null)
+    local article_url=$(echo "$article" | jq -r '.links.web.href' 2>/dev/null)
 
     if [[ "$headline" != "null" ]] && [[ -n "$headline" ]]; then
       echo "   📰 $headline"
@@ -93,9 +365,20 @@ teams[eagles]="eagles:football:nfl:phi:🦅"
 teams[phillies]="phillies:baseball:mlb:phi:⚾"
 teams[sixers]="sixers:basketball:nba:phi:🏀"
 
-if [[ -n "$1" ]] && [[ -n "${teams[$1]}" ]]; then
-  selected_team="$1"
-else
+SHOW_LOGO=1
+TEXT=big
+selected_team=
+for arg in "$@"; do
+  case $arg in
+    --logo-only)  TEXT=none ;;
+    --text-only)  SHOW_LOGO=0 ;;
+    --small-text) TEXT=small ;;
+    -h|--help)    sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
+    *)            [[ -n "${teams[$arg]}" ]] && selected_team=$arg ;;
+  esac
+done
+
+if [[ -z "$selected_team" ]]; then
   team_names=(eagles phillies sixers)
   selected_team=${team_names[$RANDOM % ${#team_names[@]}]}
 fi

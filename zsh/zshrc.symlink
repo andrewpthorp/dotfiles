@@ -81,7 +81,7 @@ fi
 
 # Show Philly sports info when opening new shells in tmux
 if [[ -n "$TMUX" ]] && command -v philly-sports &> /dev/null; then
-  philly-sports eagles
+  philly-sports --small-text --text-only
 fi
 
 # Zgen (https://github.com/tarjoilija/zgen)
