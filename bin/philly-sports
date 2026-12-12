@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Philly Sports Info
-# Usage: philly-sports [--logo-only|--text-only|--small-text] [eagles|phillies|sixers]
+# Usage: philly-sports [--logo-only] [--text-only] [--small-text] [eagles|phillies|sixers]
 # If no team specified, picks random
 #   --logo-only   logo, no slogan
 #   --text-only   slogan, no logo
@@ -373,7 +373,7 @@ for arg in "$@"; do
     --logo-only)  TEXT=none ;;
     --text-only)  SHOW_LOGO=0 ;;
     --small-text) TEXT=small ;;
-    -h|--help)    sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
+    -h|--help)    sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
     *)            [[ -n "${teams[$arg]}" ]] && selected_team=$arg ;;
   esac
 done
