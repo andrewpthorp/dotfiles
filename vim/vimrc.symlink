@@ -142,6 +142,7 @@ Plug 'luochen1990/rainbow'
 " Plug 'pangloss/vim-javascript'
 " Plug 'peitalin/vim-jsx-typescript'
 Plug 'plasticboy/vim-markdown'
+Plug 'keith/swift.vim'
 Plug 'iamcco/markdown-preview.nvim', { 'do': 'cd app && npx --yes yarn install' }
 Plug 'preservim/nerdcommenter'
 Plug 'prettier/vim-prettier'
@@ -421,6 +422,24 @@ lua << EOF
       --  end,
       --})
       lspconfig_on_attach(client, bufnr)
+      end,
+    },
+    sourcekit = {
+      on_attach = function(client, bufnr)
+        -- run default mappings
+        lspconfig_on_attach(client, bufnr)
+
+        -- enable format on save for Swift, only in projects with a .swift-format config, since
+        -- without one swift-format reindents everything to 2 spaces
+        vim.api.nvim_create_autocmd("BufWritePre", {
+          buffer = bufnr,
+          callback = function()
+            local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr))
+            if vim.fs.find('.swift-format', { upward = true, path = dir })[1] then
+              vim.lsp.buf.format({ async = false, name = 'sourcekit', timeout_ms = 5000 })
+            end
+          end,
+        })
       end,
     },
     rust_analyzer = {
