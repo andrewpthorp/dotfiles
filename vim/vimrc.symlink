@@ -437,6 +437,10 @@ lua << EOF
             local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr))
             if vim.fs.find('.swift-format', { upward = true, path = dir })[1] then
               vim.lsp.buf.format({ async = false, name = 'sourcekit', timeout_ms = 5000 })
+              -- swift-format puts two spaces in `catch where`
+              local view = vim.fn.winsaveview()
+              vim.cmd([[keeppatterns keepjumps silent! %s/\<catch  where\>/catch where/ge]])
+              vim.fn.winrestview(view)
             end
           end,
         })
