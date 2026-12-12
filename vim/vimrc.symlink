@@ -82,9 +82,6 @@ nnoremap <silent> <Space> :nohlsearch<Bar>:echo<CR>
 nnoremap <silent> <Leader>r :source ~/.vimrc<CR>:echo 'Reloaded ~/.vimrc'<CR>
 nnoremap <silent> <leader>x :exit<CR>
 
-nmap ]h <Plug>(GitGutterNextHunk)
-nmap [h <Plug>(GitGutterPrevHunk)
-
 " force my brain to stop using arrows and esc
 map <Left> <nop>
 map <Right> <nop>
@@ -124,7 +121,8 @@ call plug#begin('~/.vim/plugged')
 
 " Plug 'mileszs/ack.vim'
 Plug 'tpope/vim-fugitive'
-Plug 'airblade/vim-gitgutter'
+" Plug 'airblade/vim-gitgutter'
+Plug 'lewis6991/gitsigns.nvim'
 " Plug 'sheerun/vim-polyglot'
 Plug 'chriskempson/base16-vim'
 Plug 'navarasu/onedark.nvim'
@@ -173,6 +171,12 @@ Plug 'hrsh7th/cmp-nvim-lsp'
 Plug 'L3MON4D3/LuaSnip'
 
 call plug#end()
+
+" Installs any plugin listed above that isn't installed yet, such as one just added.
+autocmd VimEnter *
+  \  if len(filter(values(g:plugs), '!isdirectory(v:val.dir)'))
+  \|   PlugInstall --sync | source $MYVIMRC
+  \| endif
 
 " Display (Syntax, Indentation, Filetypes, etc)
 " =============================================
@@ -285,6 +289,18 @@ command! W  write
 
 
 lua << EOF
+  require('gitsigns').setup({
+    signs_staged_enable = true,
+    on_attach = function(buffer)
+      local gs = require('gitsigns')
+      local opts = { buffer = buffer }
+      vim.keymap.set('n', ']h', function() gs.nav_hunk('next') end, opts)
+      vim.keymap.set('n', '[h', function() gs.nav_hunk('prev') end, opts)
+      vim.keymap.set('n', '<leader>hs', gs.stage_hunk, opts) -- stage or unstage the hunk under the cursor
+      vim.keymap.set('n', '<leader>hp', gs.preview_hunk, opts) -- show the hunk's diff in a popup
+    end,
+  })
+
   local lsp_servers = {
 		'eslint', -- https://github.com/hrsh7th/vscode-langservers-extracted
 		'html', -- https://github.com/hrsh7th/vscode-langservers-extracted
@@ -295,6 +311,7 @@ lua << EOF
     'lua_ls', -- https://github.com/LuaLS/lua-language-server
     'gopls', -- https://cs.opensource.google/go/x/tools/+/refs/tags/gopls/v0.15.3:gopls/doc/vim.md
     'rust_analyzer', -- https://rust-analyzer.github.io/
+    'sourcekit', -- Swift. Comes with Xcode; Xcode projects also need xcode-build-server's buildServer.json
 		-- 'denols', -- https://github.com/denoland/deno
     'terraformls' -- https://github.com/hashicorp/terraform-ls
   }
